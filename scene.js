@@ -301,6 +301,7 @@ function createScene(options) {
       }
       //Create new pick buffer
       var nbuffer = createSelect(gl, viewShape)
+      pickDrawn = false
       pickBufferIds[i] = numPick
       pickBuffers.push(nbuffer)
       pickBufferCount.push(pickCount)
@@ -429,7 +430,7 @@ function createScene(options) {
           ensurePick()
         }
 
-        for(var i=0; i<numPick && pickNow && !pickEmpty; ++i) {
+        for(var i=0; i<numPick && pickNow && !pickEmpty && pickDrawn; ++i) {
           var result = pickBuffers[i].query(x, pickShape[1] - y - 1, scene.pickRadius)
           if(result) {
             if(result.distance > selection.distance) {
@@ -511,6 +512,9 @@ function createScene(options) {
   var pickTimer = null
   var pickFrameSeen = false
   var pickEmpty = false
+  // False until a pick pass has drawn every pick buffer. A new buffer holds memory from the pool, not a picture,
+  // so no query reads the buffers before that.
+  var pickDrawn = false
 
   // True if some object that is drawn into a pick buffer can be picked
   function anyPickable() {
@@ -606,6 +610,7 @@ function createScene(options) {
       }
       buf.end()
     }
+    pickDrawn = true
   }
 
   var nBounds = [
