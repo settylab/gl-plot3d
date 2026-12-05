@@ -192,6 +192,16 @@ function createScene(options) {
     mouseListener: null,
     _stopped: false,
 
+    // Level of detail while the camera moves. lod = {minpoints, budget, maxstride, settle} (or null):
+    // with at least minpoints thinnable points in the scene (objects with lodPoints()), a frame in which
+    // the view changed draws every k-th point of every such object (k: the smallest power of two, at
+    // least 2 and at most maxstride, that brings them within budget) and no pick pass, and the first
+    // frame settle ms after the view last changed draws them all.
+    // lodState = {state: 'off', 'preview' or 'full', stride, shown, total}; onlod(state and reason) on a change.
+    lod:           options.lod || null,
+    lodState:      {state: 'off', stride: 0, shown: 0, total: 0},
+    onlod:         options.onlod || null,
+
     getAspectratio: function() {
       return {
         x: this.aspect[0],
@@ -412,7 +422,8 @@ function createScene(options) {
         }
         scene._mouseRotating = false
 
-        for(var i=0; i<numPick; ++i) {
+        //nothing is picked in a preview: the pick buffers are those of the last full frame
+        for(var i=0; i<numPick && !lodOn; ++i) {
           var result = pickBuffers[i].query(x, pickShape[1] - y - 1, scene.pickRadius)
           if(result) {
             if(result.distance > selection.distance) {
@@ -519,6 +530,72 @@ function createScene(options) {
 
   var prevBounds = [nBounds[0].slice(), nBounds[1].slice()]
 
+  // Level of detail while the camera moves (scene.lod)
+  var lodMoved = 0      // when the camera last moved in a preview, ms
+  var lodOn = false     // the frames are previews
+  var lodView = new Float64Array(16)   // the view matrix of the last frame
+  var lodForce = false  // lodSettle: this frame draws every disc
+
+  function lodFrame(cameraMoved) {
+    var o = scene.lod
+    var n = 0
+    var k = 0
+    var i
+    // the camera can report a move after it has reached its place: only a view that changed is a move here.
+    // (After a plot the camera glides to its place for about 0.4 s: those frames are previews too.)
+    var view = scene.camera.matrix
+    var moved = false
+    for(i=0; i<16; ++i) {
+      if(lodView[i] !== view[i]) {
+        moved = true
+        lodView[i] = view[i]
+      }
+    }
+    cameraMoved = cameraMoved && moved
+    if(o && o.minpoints > 0) {
+      for(i=0; i<objects.length; ++i) {
+        if(objects[i].lodPoints) n += objects[i].lodPoints()
+      }
+      if(n >= o.minpoints) {
+        k = 2
+        while(k < o.maxstride && n / k > o.budget) k *= 2
+      }
+    }
+    var now = Date.now()
+    if(k && cameraMoved) lodMoved = now
+    var preview = k > 0 && !lodForce && lodMoved > 0 && now - lodMoved < o.settle
+    lodForce = false
+    if(!preview) lodMoved = 0
+    var toggled = preview !== lodOn
+    lodOn = preview
+    // the frame that draws every disc again
+    if(toggled && !preview) dirty = true
+    if(preview || toggled) {
+      for(i=0; i<objects.length; ++i) {
+        if(objects[i].lodPoints) objects[i].lodStride = preview ? k : 0
+      }
+    }
+    var st = scene.lodState
+    var state = preview ? 'preview' : k ? 'full' : 'off'
+    if(st.state !== state || st.stride !== k || st.total !== n) {
+      st.state = state
+      st.stride = k
+      st.total = n
+      st.shown = preview ? Math.round(n / k) : n
+      if(scene.onlod) {
+        scene.onlod({state: state, stride: k, shown: st.shown, total: n, reason: preview ? 'camera' : 'settle'})
+      }
+    }
+  }
+
+  // every disc now, without waiting for the camera to rest
+  scene.lodSettle = function() {
+    if(lodOn) {
+      lodForce = true
+      scene.redraw()
+    }
+  }
+
   function redraw() {
     if(checkContextLoss()) {
       return
@@ -531,6 +608,7 @@ function createScene(options) {
     cameraParams.view = scene.camera.matrix
     dirty     = dirty || cameraMoved
     pickDirty = pickDirty || cameraMoved
+    lodFrame(cameraMoved)
 
       //Set pixel ratio
     axes.pixelRatio   = scene.pixelRatio
@@ -651,7 +729,8 @@ function createScene(options) {
     }
 
     //If state changed, then redraw pick buffers
-    if(pickDirty) {
+    //(not in a preview frame: the pick pass follows the frame that draws every point)
+    if(pickDirty && !lodOn) {
       pickDirty = false
       renderPick()
     }

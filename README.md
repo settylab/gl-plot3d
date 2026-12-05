@@ -243,6 +243,12 @@ A reference to the camera object for the scene
 Bounds for the scene
 
 
+#### `scene.lod`
+Level of detail while the camera moves, off by default. Set it to `{minpoints, budget, maxstride, settle}` (or pass `lod` to the constructor): when the objects that can be thinned (objects with a `lodPoints()` method and a `lodStride` property) hold at least `minpoints` points, a frame in which the view changed draws every k-th point of each of them, with no pick pass, and the first frame `settle` milliseconds after the view last changed draws them all. k is the smallest power of two, at least 2 and at most `maxstride`, that brings the points within `budget`.
+
+#### `scene.lodState`
+`{state, stride, shown, total}` with `state` one of `'off'`, `'preview'`, `'full'`. `scene.onlod(state)` is called when it changes, and `scene.lodSettle()` draws every point at once.
+
 ## Camera Constructor
 
 #### `var camera = require('gl-plot3d').createCamera(element[, options])`
