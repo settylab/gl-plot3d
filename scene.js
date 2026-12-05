@@ -522,13 +522,15 @@ function createScene(options) {
     return false
   }
 
-  // Draw the pick buffers and read them back now, if they are out of date
+  // Draw the pick buffers and read them back now, if they are out of date.
+  // Not while a change waits for its frame (an object added, removed or updated, a new size): a pass on demand
+  // shows what the last frame drew, as the pass in the frame did. That frame starts the idle timer again.
   function ensurePick() {
     if(pickTimer) {
       clearTimeout(pickTimer)
       pickTimer = null
     }
-    if(!pickDirty || !pickFrameSeen || scene._stopped || scene.contextLost) {
+    if(!pickDirty || !pickFrameSeen || dirty || scene._stopped || scene.contextLost) {
       return
     }
     pickDirty = false
