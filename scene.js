@@ -373,6 +373,10 @@ function createScene(options) {
       clearTimeout(pickTimer)
       pickTimer = null
     }
+    if(pickWait) {
+      clearTimeout(pickWait)
+      pickWait = null
+    }
 
     window.removeEventListener('resize', resizeListener)
     canvas.removeEventListener('webglcontextlost', checkContextLoss)
@@ -530,6 +534,9 @@ function createScene(options) {
   // False until a pick pass has drawn every pick buffer. A new buffer holds memory from the pool, not a picture,
   // so no query reads the buffers before that.
   var pickDrawn = false
+  // The pick pass of a frame was read back 1 ms after the frame, so a pointer event right after a frame saw the
+  // picture of the frame before. A pass on demand waits as long: pickWait is set for 1 ms after a frame that changed it.
+  var pickWait = null
 
   // True if some object that is drawn into a pick buffer can be picked
   function anyPickable() {
@@ -549,7 +556,7 @@ function createScene(options) {
       clearTimeout(pickTimer)
       pickTimer = null
     }
-    if(!pickDirty || !pickFrameSeen || dirty || lodOn || scene._stopped || scene.contextLost) {
+    if(!pickDirty || !pickFrameSeen || dirty || pickWait || lodOn || scene._stopped || scene.contextLost) {
       return
     }
     pickDirty = false
@@ -1136,6 +1143,12 @@ function createScene(options) {
       if(scene.pickMode === 'lazy') {
         // Not in this frame: a pointer event that queries the buffer draws it, or the idle timer does
         schedulePick()
+        if(pickWait) {
+          clearTimeout(pickWait)
+        }
+        pickWait = setTimeout(function() {
+          pickWait = null
+        }, 1)
       } else if(!lodOn) {
         //(not in a preview frame: the pick pass follows the frame that draws every point)
         pickDirty = false
