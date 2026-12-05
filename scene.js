@@ -1148,7 +1148,10 @@ function createScene(options) {
       if(scene.pickMode === 'lazy') {
         // Not in this frame: a pointer event that queries the buffer draws it, or the idle timer does
         schedulePick()
-        if(pickNew && !pickWait) {
+        if(pickNew) {
+          if(pickWait) {
+            clearTimeout(pickWait)
+          }
           pickWait = setTimeout(function() {
             pickWait = null
           }, 1)
