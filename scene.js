@@ -1143,12 +1143,12 @@ function createScene(options) {
       if(scene.pickMode === 'lazy') {
         // Not in this frame: a pointer event that queries the buffer draws it, or the idle timer does
         schedulePick()
-        if(pickWait) {
-          clearTimeout(pickWait)
+        // (one timer at a time: a scene that draws frame after frame must not hold the wait for good)
+        if(!pickWait) {
+          pickWait = setTimeout(function() {
+            pickWait = null
+          }, 1)
         }
-        pickWait = setTimeout(function() {
-          pickWait = null
-        }, 1)
       } else if(!lodOn) {
         //(not in a preview frame: the pick pass follows the frame that draws every point)
         pickDirty = false
